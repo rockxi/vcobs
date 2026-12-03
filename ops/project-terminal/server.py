@@ -63,11 +63,11 @@ def project_git(directory, action, data):
         message = data.get("message")
         if not isinstance(message, str) or not message.strip() or len(message) > 500:
             raise RuntimeError("Введите сообщение коммита до 500 символов.")
-        git("add", "-A", "--", ".", ":(top,exclude)diff.diff")
+        git("add", ".")
         identity = []
         if not git("config", "--get", "user.name", allow_missing=True).strip():
             identity = ["-c", "user.name=vcobs"]
-        git(*identity, "commit", "-m", message.strip())
+        git(*identity, "commit", "-a", "-m", message)
         return {"text": git("rev-parse", "--short", "HEAD").strip()}
     offset = data.get("offset", 0)
     if type(offset) is not int or not 0 <= offset <= 10000000:
