@@ -34,8 +34,10 @@ def handle(data):
             raise ValueError("Некорректная команда.")
         tmux("send-keys", "-t", target, "-l", "--", line)
         tmux("send-keys", "-t", target, "Enter")
+        return {"ok": True}
     elif action == "interrupt":
         tmux("send-keys", "-t", target, "C-c")
+        return {"ok": True}
     elif action != "read":
         raise ValueError("Неизвестное действие.")
     screen = tmux("capture-pane", "-p", "-t", target, "-S", "-180")
