@@ -1,0 +1,86 @@
+"use client";
+
+import { useState } from "react";
+import styles from "@/app/admin/chat/chat.module.css";
+
+type GitResult = { text?: string; entries?: string[]; more?: boolean; error?: string };
+
+export function ProjectGitTools({ projectId }: { projectId: string }) {
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [history, setHistory] = useState<string[] | null>(null);
+  const [more, setMore] = useState(false);
+
+  async function request(action: string, fields: Record<string, unknown> = {}) {
+    const response = await fetch("/api/admin/project-terminal", {
+      method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ projectId, action, ...fields }),
+    });
+    const data: GitResult = await response.json();
+    if (!response.ok) throw new Error(data.error || "Команда Git не выполнена.");
+    return data;
+  }
+
+  async function loadHistory(offset: number) {
+    const data = await request("history", { offset });
+    setHistory(current => [...(offset ? current ?? [] : []), ...(data.entries ?? [])]);
+    setMore(Boolean(data.more));
+  }
+
+  async function perform(action: "diff" | "apply" | "commit" | "history" | "more") {
+    if (busy) return;
+    setBusy(true); setNotice("");
+    try {
+      if (action === "diff") {
+        const getDiff = async () => {
+          const { text } = await request("diff");
+          if (!text) throw new Error("Нет изменений относительно HEAD~1.");
+          return text;
+        };
+        // Safari requires clipboard.write during the original click.
+        if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+          const blob = getDiff().then(text => new Blob([text], { type: "text/plain" }));
+          await Promise.all([navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]), blob]);
+        } else {
+          await navigator.clipboard.writeText(await getDiff());
+        }
+        setNotice("Diff скопирован");
+      } else if (action === "apply") {
+        const patch = await navigator.clipboard.readText();
+        if (!patch.trim()) throw new Error("В буфере обмена нет патча.");
+        await request("apply", { patch });
+        setNotice("Патч применён");
+      } else if (action === "commit") {
+        const { text } = await request("commit", { message });
+        setMessage(""); setNotice(`Коммит ${text}`);
+        if (history !== null) await loadHistory(0);
+      } else if (action === "history" && history !== null) {
+        setHistory(null);
+      } else {
+        await loadHistory(action === "more" ? history?.length ?? 0 : 0);
+      }
+    } catch (cause) {
+      setNotice(cause instanceof DOMException && cause.name === "NotAllowedError"
+        ? "Разрешите сайту доступ к буферу обмена."
+        : cause instanceof Error ? cause.message : "Ошибка Git");
+    } finally { setBusy(false); }
+  }
+
+  return <div className={styles.gitTools}>
+    <div className={styles.gitControls}>
+      <button disabled={busy} title="Скопировать git diff HEAD~1" aria-label="Скопировать git diff HEAD~1" onClick={() => void perform("diff")}>{">>>"}</button>
+      <button disabled={busy} title="Записать буфер в diff.diff и применить патч" aria-label="Применить патч из буфера" onClick={() => void perform("apply")}>{"<<<"}</button>
+      <form onSubmit={event => { event.preventDefault(); void perform("commit"); }}>
+        <input aria-label="Commit message" placeholder="Commit message" maxLength={500} disabled={busy} value={message} onChange={event => setMessage(event.target.value)} />
+        <button disabled={busy || !message.trim()} title="Добавить изменения проекта и создать коммит">commit</button>
+      </form>
+      <button disabled={busy} aria-expanded={history !== null} onClick={() => void perform("history")}>История</button>
+    </div>
+    {notice && <small role="status" className={styles.gitNotice}>{notice}</small>}
+    {history !== null && <section className={styles.gitHistory} aria-label="История коммитов">
+      {history.length ? <ol>{history.map((line, i) => <li key={i}>{line}</li>)}</ol> : <p>Пока нет коммитов</p>}
+      {more && <button disabled={busy} onClick={() => void perform("more")}>Ещё 20</button>}
+    </section>}
+  </div>;
+}

@@ -130,3 +130,14 @@
 .terminalPage .terminal pre { position:relative; margin:0; min-height:0; white-space:pre; scrollbar-gutter:stable; }
 .cellRuler { position:absolute; visibility:hidden; pointer-events:none; font:inherit; }
 .terminalPage .terminal form { flex:none; padding:8px; }
+
+.projectBar { flex-wrap:wrap; justify-content:flex-start; }
+.gitTools { position:relative; margin-left:auto; min-width:0; max-width:100%; }
+.gitControls,.gitControls form { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.gitControls button,.gitControls input,.gitHistory button { font:inherit; font-size:12px; padding:4px 7px; }
+.gitControls input { width:clamp(100px,14vw,200px); min-width:0; background:var(--input-bg); color:var(--ink); border:1px solid var(--control-border); border-radius:var(--control-radius,6px); }
+.gitHistory { position:absolute; z-index:12; top:100%; right:0; width:min(440px,90vw); max-height:45dvh; overflow:auto; padding:10px; background:var(--surface); color:var(--ink); border:1px solid var(--line); }
+.gitHistory ol { list-style:none; margin:0; padding:0; }
+.gitHistory li,.gitNotice { overflow-wrap:anywhere; font-size:12px; }
+.gitHistory li { padding:5px 0; border-bottom:1px solid var(--line); }
+.gitNotice { display:block; white-space:pre-wrap; max-height:4em; overflow:auto; }
