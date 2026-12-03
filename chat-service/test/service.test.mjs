@@ -251,3 +251,21 @@ test('JSONL RPC handshake, server requests rejected and timeout/exit reject pend
   const denied = once(rpc, 'forbidden'); child.stdout.write('{"id":999,"method":"item/commandExecution/requestApproval","params":{}}\n'); await denied;
   const pending = rpc.request('will-timeout'); await assert.rejects(pending, /unavailable/); assert.equal(rpc.pending.size, 0); rpc.close();
 });
+test('project chats share a durable working directory across start and resume', async () => {
+  const projectsDir = temp();
+  const { service, rpc } = setup({ projectsDir });
+  const { project } = service.createProject('Исследование');
+  const { chat } = service.create(undefined, project.id);
+  assert.throws(() => service.create('bad', '../outside'));
+  await service.send(chat.id, 'first', 'test-model');
+  const cwd = join(projectsDir, project.id);
+  assert.equal(rpc.calls.find(call => call.method === 'thread/start').params.cwd, cwd);
+  assert.equal(rpc.calls.find(call => call.method === 'turn/start').params.cwd, cwd);
+  service.close();
+  const restored = setup({ projectsDir, dataDir: service.dataDir });
+  assert.deepEqual(restored.service.list().projects, [project]);
+  assert.equal(restored.service.get(chat.id).projectId, project.id);
+  await restored.service.send(chat.id, 'second', 'test-model');
+  assert.equal(restored.rpc.calls.find(call => call.method === 'thread/resume').params.cwd, cwd);
+  restored.service.close();
+});

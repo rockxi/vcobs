@@ -1,0 +1,21 @@
+[Unit]
+Description=vcobs project terminals on Asus
+Requires=vcobs-terminal.socket
+
+[Service]
+User=vcobs-terminal
+Group=vcobs-terminal
+ExecStart=/usr/bin/python3 -I /usr/local/lib/vcobs-terminal/server.py
+StateDirectory=vcobs-terminal
+Environment=HOME=/var/lib/vcobs-terminal
+Environment=HTTP_PROXY=http://127.0.0.1:17891 HTTPS_PROXY=http://127.0.0.1:17891
+Environment=http_proxy=http://127.0.0.1:17891 https_proxy=http://127.0.0.1:17891
+UMask=0007
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/srv/vcobs-projects
+TasksMax=256
+MemoryMax=1G
+Restart=on-failure

@@ -1,4 +1,5 @@
-export type Chat = { id: string; title: string; createdAt: string; updatedAt: string; status: string; error?: string | null };
+export type Project = { id: string; name: string };
+export type Chat = { projectId?: string | null; id: string; title: string; createdAt: string; updatedAt: string; status: string; error?: string | null };
 export type ChatMessage = { id: string; role: "user" | "assistant"; text: string; createdAt: string };
 export type ChatModel = { id: string; name: string; description?: string; default?: boolean };
 export type ChatStatus = { configured: boolean; ready: boolean; account: { type: string } | null; login: { verificationUrl: string; userCode: string; status: string } | null; error?: string | null };

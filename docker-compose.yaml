@@ -3,6 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    group_add: ["44873"]
     container_name: vcobs
     restart: unless-stopped
     init: true
@@ -20,6 +21,7 @@ services:
     volumes:
       - ./data/pastes:/app/data/pastes
       - vcobs-files:/app/data/files
+      - /run/vcobs-terminal:/run/vcobs-terminal:ro
     depends_on:
       - remote-relay
     networks:
@@ -41,6 +43,7 @@ services:
     volumes:
       - vcobs-chat:/data
       - vcobs-workspace:/workspace
+      - /srv/vcobs-projects:/workspace/projects
     networks:
       - chat-internal
     depends_on:

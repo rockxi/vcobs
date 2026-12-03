@@ -111,3 +111,21 @@ arbitrary RPC, command, directory or permission parameters.
   completed history should remain available.
 
 Official protocol: [Codex app-server](https://learn.chatgpt.com/docs/app-server).
+
+## Проекты и терминал Asus
+
+Новые проекты создаются в боковой панели. Новый чат получает текущий проект.
+Старые диалоги доступны в группе «Без проекта» с прежним рабочим каталогом.
+История и каталог проектов хранятся в томе vcobs-chat. Файлы каждого проекта
+на Asus лежат в `/srv/vcobs-projects/<uuid>`, внутри Codex та же папка доступна
+по пути `/workspace/projects/<uuid>`.
+
+Для первоначальной установки на Asus выполните
+`sudo sh ops/project-terminal/install.sh` до запуска Docker Compose.
+Скрипту нужны systemd, Python 3, tmux и setfacl.
+Терминал использует пользовательский bash в tmux на хосте. Сессия сохраняет
+рабочий каталог и процессы при смене чата. Интерфейс поддерживает построчный
+ввод, прерывание Ctrl+C и просмотр вывода через HTTPS-опрос.
+Сервис работает под пользователем vcobs-terminal. Каталог Unix-сокета
+смонтирован только в веб-приложение. API проверяет сессию администратора
+и Origin при каждом запросе.

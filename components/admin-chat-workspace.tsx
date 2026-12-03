@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { canSendChat, chatDrawerTabTarget, chooseChatModel, recoverFailedChatLogin, safeDeviceLoginUrl, type Chat, type ChatMessage, type ChatModel, type ChatStatus } from "@/lib/admin-chat-state";
+import { canSendChat, chatDrawerTabTarget, chooseChatModel, recoverFailedChatLogin, safeDeviceLoginUrl, type Chat, type ChatMessage, type ChatModel, type ChatStatus, type Project } from "@/lib/admin-chat-state";
 import styles from "@/app/admin/chat/chat.module.css";
+import { ProjectTerminal } from "./project-terminal";
 import { AdminChatScratchpad } from "@/components/admin-chat-scratchpad";
 
 async function api<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
@@ -20,6 +21,12 @@ const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "
 export function AdminChatWorkspace() {
   const [status, setStatus] = useState<ChatStatus | null>(null);
   const [chats, setChats] = useState<Chat[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [projectName, setProjectName] = useState("");
+  const [addingProject, setAddingProject] = useState(false);
+  const [terminal, setTerminal] = useState(false);
+  const project = projects.find(item => item.id === projectId);
   const [models, setModels] = useState<ChatModel[]>([]);
   const [model, setModel] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -41,13 +48,13 @@ export function AdminChatWorkspace() {
   const drawerRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const mobileDrawerOpen = mobile && sidebarOpen;
-  const text = drafts[activeId ?? "new"] ?? "";
+  const text = drafts[activeId ?? `new-${projectId ?? "general"}`] ?? "";
   const running = detail?.status === "running" || detail?.chat.status === "running";
 
   const refresh = useCallback(async () => {
-    const [rawConnection, list] = await Promise.all([api<ChatStatus>("status"), api<{ chats: Chat[] }>("chats")]);
+    const [rawConnection, list] = await Promise.all([api<ChatStatus>("status"), api<{ chats: Chat[]; projects: Project[] }>("chats")]);
     const connection = recoverFailedChatLogin(rawConnection);
-    setStatus(connection); statusRef.current = connection; setChats(list.chats);
+    setStatus(connection); statusRef.current = connection; setChats(list.chats); setProjects(list.projects);
     if (connection.ready) {
       const result = await api<{ models: ChatModel[] }>("models");
       setModels(result.models); setModel((current) => chooseChatModel(result.models, current));
@@ -131,13 +138,26 @@ export function AdminChatWorkspace() {
   }, [mobileDrawerOpen]);
 
   function selectChat(id: string | null) { activeRef.current = id; setActiveId(id); setError(""); setSidebarOpen(false); }
+  function selectProject(id: string | null) {
+    setProjectId(id); setTerminal(false); selectChat(null);
+  }
+  async function createProject() {
+    if (busy || !projectName.trim()) return;
+    setBusy(true); setError("");
+    try {
+      const { project: created } = await api<{ project: Project }>("projects", "POST", { name: projectName });
+      setProjects(current => [...current, created]);
+      setProjectName(""); setAddingProject(false); selectProject(created.id);
+    } catch (cause) { setError(errorText(cause)); }
+    finally { setBusy(false); }
+  }
   async function createChat() {
     if (busy) return;
     setBusy(true); setError("");
     try {
-      const result = await api<{ chat: Chat }>("chats", "POST");
+      const result = await api<{ chat: Chat }>("chats", "POST", projectId ? { projectId } : {});
       setChats((current) => [result.chat, ...current.filter((chat) => chat.id !== result.chat.id)]);
-      selectChat(result.chat.id);
+      setTerminal(false); selectChat(result.chat.id);
       requestAnimationFrame(() => inputRef.current?.focus());
     } catch (cause) { setError(errorText(cause)); }
     finally { setBusy(false); }
@@ -145,12 +165,12 @@ export function AdminChatWorkspace() {
   async function send() {
     if (!canSendChat(status, model, text, running, busy) || (activeId && !detail)) return;
     const sentText = text;
-    const draftKey = activeId ?? "new";
+    const draftKey = activeId ?? `new-${projectId ?? "general"}`;
     setBusy(true); setError(""); nearBottom.current = true;
     let id = activeId;
     try {
       if (!id) {
-        const result = await api<{ chat: Chat }>("chats", "POST");
+        const result = await api<{ chat: Chat }>("chats", "POST", projectId ? { projectId } : {});
         id = result.chat.id;
         setChats((current) => [result.chat, ...current]);
         // Preserve the draft if a subsequent send fails.
@@ -188,18 +208,32 @@ export function AdminChatWorkspace() {
     <aside ref={drawerRef} className={`${styles.sidebar} ${sidebarOpen ? styles.sidebarOpen : ""}`} aria-label="История чатов" role={mobileDrawerOpen ? "dialog" : undefined} aria-modal={mobileDrawerOpen || undefined} tabIndex={mobileDrawerOpen ? -1 : undefined}>
       <div className={styles.sidebarHeader}><a href="/admin" className={styles.brand}>vcobs</a><button className={styles.mobileClose} onClick={() => setSidebarOpen(false)} aria-label="Закрыть список чатов">×</button></div>
       <button className={styles.newChat} onClick={() => void createChat()} disabled={busy || !status?.configured}>Новый чат</button>
-      <nav className={styles.chatList} aria-label="Чаты">{chats.map((chat) => <button key={chat.id} className={`${styles.chatItem} ${activeId === chat.id ? styles.selected : ""}`} aria-current={activeId === chat.id ? "page" : undefined} onClick={() => selectChat(chat.id)} title={chat.title}><span>{chat.title || "Новый чат"}</span>{chat.status === "running" && <small aria-label="Ответ генерируется">●</small>}</button>)}{!loading && !chats.length && <p className={styles.muted}>Нет чатов</p>}</nav>
+      <button className={styles.projectAdd} onClick={() => setAddingProject(!addingProject)} aria-expanded={addingProject}>+ Новый проект</button>
+      {addingProject && <form className={styles.projectForm} onSubmit={event => { event.preventDefault(); void createProject(); }}>
+        <input aria-label="Название проекта" placeholder="Название проекта" maxLength={100} autoFocus value={projectName} onChange={event => setProjectName(event.target.value)} />
+        <button disabled={busy || !projectName.trim()}>Создать</button>
+      </form>}
+      <nav className={styles.chatList} aria-label="Чаты по проектам">
+        {[...projects, { id: null, name: "Без проекта" }].map(group => <section key={group.id ?? "general"}>
+          <button className={styles.projectHeading} aria-expanded={projectId === group.id} onClick={() => selectProject(group.id)}>{projectId === group.id ? "▾" : "▸"} {group.name}</button>
+          {projectId === group.id && chats.filter(chat => (chat.projectId ?? null) === group.id).map(chat =>
+            <button key={chat.id} className={`${styles.chatItem} ${activeId === chat.id ? styles.selected : ""}`} aria-current={activeId === chat.id ? "page" : undefined} onClick={() => { setTerminal(false); selectChat(chat.id); }} title={chat.title}>
+              <span>{chat.title || "Новый чат"}</span>{chat.status === "running" && <small aria-label="Ответ генерируется">●</small>}
+            </button>)}
+        </section>)}
+      </nav>
       <div className={styles.sidebarFooter}><button onClick={() => { setSettingsOpen((open) => !open); setSidebarOpen(false); }} aria-expanded={settingsOpen}>Подключение ChatGPT</button><a href="/admin">Панель управления</a></div>
     </aside>
     {mobileDrawerOpen && <button className={styles.scrim} tabIndex={-1} aria-hidden="true" onClick={() => setSidebarOpen(false)} />}
     <section className={styles.main} aria-label="Диалог с Codex" inert={mobileDrawerOpen || undefined} aria-hidden={mobileDrawerOpen || undefined}>
-      <header className={styles.toolbar}><button ref={menuRef} className={styles.menuButton} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen((open) => !open)} aria-label="Открыть список чатов">☰</button><div className={styles.heading}><h1>{detail?.chat.title || "Чат с Codex"}</h1><span className={styles.connection}>{connectionLabel}</span></div><AdminChatScratchpad /><label className={styles.modelLabel}><span className={styles.srOnly}>Модель</span><select aria-label="Модель" value={model} disabled={!models.length || running || busy} onChange={(event) => setModel(event.target.value)}>{!models.length && <option value="">{loading ? "Загрузка моделей…" : "Нет доступных моделей"}</option>}{models.map((entry) => <option key={entry.id} value={entry.id}>{entry.name || entry.id}</option>)}</select></label><button className={styles.settingsButton} aria-label="Настройки подключения" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((open) => !open)}>⚙</button></header>
+      <header className={styles.toolbar}><button ref={menuRef} className={styles.menuButton} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen((open) => !open)} aria-label="Открыть список чатов">☰</button><div className={styles.heading}><h1>{detail?.chat.title || project?.name || "Чат с Codex"}</h1><span className={styles.connection}>{connectionLabel}</span></div><AdminChatScratchpad /><label className={styles.modelLabel}><span className={styles.srOnly}>Модель</span><select aria-label="Модель" value={model} disabled={!models.length || running || busy} onChange={(event) => setModel(event.target.value)}>{!models.length && <option value="">{loading ? "Загрузка моделей…" : "Нет доступных моделей"}</option>}{models.map((entry) => <option key={entry.id} value={entry.id}>{entry.name || entry.id}</option>)}</select></label><button className={styles.settingsButton} aria-label="Настройки подключения" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((open) => !open)}>⚙</button></header>
       {(settingsOpen || (!loading && status && !status.ready)) && <section className={styles.settings} aria-label="Подключение ChatGPT"><h2>Аккаунт ChatGPT</h2><p>Сообщения расходуют лимиты Codex вашей подписки.</p>{status?.error && <p role="alert" className={styles.warning}>{status.error}</p>}{!status?.configured && <p>Чат Codex не настроен на сервере.</p>}{status?.login && <div className={styles.deviceLogin}><p>Код для входа в ChatGPT</p><code>{status.login.userCode}</code>{loginUrl ? <a href={loginUrl} target="_blank" rel="noopener noreferrer">Войти в ChatGPT ↗</a> : <p role="alert">Сервер вернул неизвестный адрес входа. Подключение остановлено.</p>}</div>}<div className={styles.settingActions}>{status?.ready ? <button disabled={busy || running} onClick={() => void authenticate("logout")}>Отключить аккаунт</button> : <button disabled={busy || !status?.configured || Boolean(status?.login)} onClick={() => void authenticate("login")}>{busy ? "Подключаю…" : "Подключить ChatGPT"}</button>}</div></section>}
       {(error || pollError) && <div className={styles.error} role="alert"><span>{error || pollError}</span><button disabled={busy} onClick={() => { setError(""); void Promise.all([refresh(), ...(activeId ? [refreshDetail(activeId)] : [])]).catch((cause) => setPollError(errorText(cause))); }}>Обновить соединение</button></div>}
-      <div className={styles.messages} ref={scrollRef} onScroll={() => { const element = scrollRef.current; if (element) nearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 100; }}>
+      {project && <div className={styles.projectBar}><span>{project.name}</span><button aria-expanded={terminal} onClick={() => setTerminal(!terminal)}>{terminal ? "Закрыть терминал" : "Терминал Asus"}</button></div>}
+      {terminal && project ? <ProjectTerminal key={project.id} projectId={project.id} /> : <><div className={styles.messages} ref={scrollRef} onScroll={() => { const element = scrollRef.current; if (element) nearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 100; }}>
         <div className={styles.messageColumn}>{activeId && !detail ? <p role="status" className={styles.empty}>Открываю диалог…</p> : !detail?.messages.length ? <p className={styles.empty}>Нет сообщений</p> : detail.messages.map((message) => <article key={message.id} className={`${styles.message} ${message.role === "user" ? styles.userMessage : styles.assistantMessage}`} aria-label={message.role === "user" ? "Ваше сообщение" : "Ответ Codex"}><span className={styles.role}>{message.role === "user" ? "Вы" : "Codex"}</span><div className={styles.markdown}><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer">{children}</a>, img: ({ alt }) => <span>[Изображение: {alt || "внешний ресурс"}]</span> }}>{message.text}</ReactMarkdown></div></article>)}{running && <p className={styles.generating} role="status">Codex отвечает…</p>}{detail?.error && <p className={styles.warning} role="alert">{detail.error}</p>}</div>
       </div>
-      <form className={styles.composerWrap} onSubmit={(event) => { event.preventDefault(); void send(); }}><div className={styles.composer}><label htmlFor="codex-message" className={styles.srOnly}>Сообщение для Codex</label><textarea id="codex-message" ref={inputRef} rows={3} maxLength={32_000} value={text} placeholder={status?.ready ? "Напишите сообщение…" : "Сначала подключите ChatGPT"} onChange={(event) => setDrafts((current) => ({ ...current, [activeId ?? "new"]: event.target.value }))} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }} /><div className={styles.composerActions}><span>Новая строка: Shift + Enter</span>{running ? <button type="button" disabled={busy} onClick={() => void stop()}>Остановить</button> : <button type="submit" disabled={!canSendChat(status, model, text, Boolean(running), busy) || Boolean(activeId && !detail)}>{busy ? "Отправляю…" : "Отправить"}</button>}</div></div><p className={styles.composerHint}>Ответы могут содержать ошибки. Проверяйте важную информацию.</p></form>
+      <form className={styles.composerWrap} onSubmit={(event) => { event.preventDefault(); void send(); }}><div className={styles.composer}><label htmlFor="codex-message" className={styles.srOnly}>Сообщение для Codex</label><textarea id="codex-message" ref={inputRef} rows={3} maxLength={32_000} value={text} placeholder={status?.ready ? "Напишите сообщение…" : "Сначала подключите ChatGPT"} onChange={(event) => setDrafts((current) => ({ ...current, [activeId ?? `new-${projectId ?? "general"}`]: event.target.value }))} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }} /><div className={styles.composerActions}><span>Новая строка: Shift + Enter</span>{running ? <button type="button" disabled={busy} onClick={() => void stop()}>Остановить</button> : <button type="submit" disabled={!canSendChat(status, model, text, Boolean(running), busy) || Boolean(activeId && !detail)}>{busy ? "Отправляю…" : "Отправить"}</button>}</div></div><p className={styles.composerHint}>Ответы могут содержать ошибки. Проверяйте важную информацию.</p></form></>}
     </section>
   </main>;
 }
