@@ -27,7 +27,7 @@ def handle(data):
     if action == "open":
         if tmux("has-session", "-t", "=" + target, check=False).returncode:
             tmux("new-session", "-d", "-s", target, "-x", "110", "-y", "28",
-                 "-c", str(directory), "/bin/bash --noprofile --norc -i")
+                 "-c", str(directory), "/bin/bash", "--noprofile", "--norc", "-i")
     elif action == "command":
         line = data["command"]
         if not isinstance(line, str) or not line.strip() or len(line) > 8192 or "\0" in line:

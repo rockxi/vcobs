@@ -139,7 +139,7 @@ export function AdminChatWorkspace() {
 
   function selectChat(id: string | null) { activeRef.current = id; setActiveId(id); setError(""); setSidebarOpen(false); }
   function selectProject(id: string | null) {
-    setProjectId(id); setTerminal(false); selectChat(null);
+    setProjectId(id); setTerminal(false); activeRef.current = null; setActiveId(null); setDetail(null); setError("");
   }
   async function createProject() {
     if (busy || !projectName.trim()) return;
@@ -216,6 +216,7 @@ export function AdminChatWorkspace() {
       <nav className={styles.chatList} aria-label="Чаты по проектам">
         {[...projects, { id: null, name: "Без проекта" }].map(group => <section key={group.id ?? "general"}>
           <button className={styles.projectHeading} aria-expanded={projectId === group.id} onClick={() => selectProject(group.id)}>{projectId === group.id ? "▾" : "▸"} {group.name}</button>
+          {projectId === group.id && !loading && !chats.some(chat => (chat.projectId ?? null) === group.id) && <p className={styles.muted}>Нет чатов</p>}
           {projectId === group.id && chats.filter(chat => (chat.projectId ?? null) === group.id).map(chat =>
             <button key={chat.id} className={`${styles.chatItem} ${activeId === chat.id ? styles.selected : ""}`} aria-current={activeId === chat.id ? "page" : undefined} onClick={() => { setTerminal(false); selectChat(chat.id); }} title={chat.title}>
               <span>{chat.title || "Новый чат"}</span>{chat.status === "running" && <small aria-label="Ответ генерируется">●</small>}
