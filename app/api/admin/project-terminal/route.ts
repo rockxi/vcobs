@@ -14,10 +14,10 @@ export async function POST(request: Request) {
   const patchLimit = 8 * 1024 * 1024;
   try {
     const { projectId, action, command, size, patch, message, offset } = JSON.parse(await readChatBody(request.body, patchLimit * 6 + 4096));
-    if (typeof projectId !== "string" || !/^[a-f0-9-]{36}$/.test(projectId) || !["open", "read", "command", "interrupt", "diff", "apply", "commit", "history"].includes(action)) throw new Error();
+    if (typeof projectId !== "string" || !/^[a-f0-9-]{36}$/.test(projectId) || !["open", "read", "command", "interrupt", "diff", "workingDiff", "apply", "commit", "history"].includes(action)) throw new Error();
     if (action === "command" && (typeof command !== "string" || command.length > 8192 || !command.trim())) throw new Error();
     if (size !== undefined && (!size || !Number.isInteger(size.columns) || size.columns < 1 || size.columns > 2000 || !Number.isInteger(size.rows) || size.rows < 1 || size.rows > 1000)) throw new Error();
-    gitAction = ["diff", "apply", "commit", "history"].includes(action);
+    gitAction = ["diff", "workingDiff", "apply", "commit", "history"].includes(action);
     if (action === "apply" && (typeof patch !== "string" || !patch.trim() || Buffer.byteLength(patch) > patchLimit)) return reply({ error: "Нужен патч до 8 МиБ." }, 400);
     if (action === "commit" && (typeof message !== "string" || !message.trim() || message.length > 500)) throw new Error();
     payload = JSON.stringify({ projectId, action, command, size, patch, message, offset }) + "\n";

@@ -42,8 +42,9 @@ def project_git(directory, action, data):
 
     if git("rev-parse", "--show-toplevel").rstrip("\n") != str(directory):
         raise RuntimeError("В корне проекта нет Git-репозитория.")
-    if action == "diff":
-        return {"text": git("diff", "--no-color", "--no-ext-diff", "HEAD~1", "--", limit=MAX_PATCH)}
+    if action in ("diff", "workingDiff"):
+        revision = ["HEAD~1"] if action == "diff" else []
+        return {"text": git("diff", "--no-color", "--no-ext-diff", *revision, "--", limit=MAX_PATCH)}
     if action == "apply":
         patch = data.get("patch")
         if not isinstance(patch, str) or not patch.strip() or len(patch.encode()) > MAX_PATCH:
@@ -87,7 +88,7 @@ def handle(data):
         raise ValueError("Каталог проекта недоступен.")
     target = "p-" + project
     action = data["action"]
-    if action in ("diff", "apply", "commit", "history"):
+    if action in ("diff", "workingDiff", "apply", "commit", "history"):
         return project_git(directory, action, data)
     dimensions = []
     size = data.get("size")

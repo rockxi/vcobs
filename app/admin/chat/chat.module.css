@@ -141,3 +141,10 @@
 .gitHistory li,.gitNotice { overflow-wrap:anywhere; font-size:12px; }
 .gitHistory li { padding:5px 0; border-bottom:1px solid var(--line); }
 .gitNotice { display:block; white-space:pre-wrap; max-height:4em; overflow:auto; }
+
+.diffDialog { box-sizing:border-box; width:min(1000px,94vw); max-height:85dvh; margin:auto; padding:0; border:1px solid var(--line); background:var(--surface); color:var(--ink); }
+.diffDialog[open] { display:flex; flex-direction:column; }
+.diffDialog::backdrop { background:var(--scrim); }
+.diffDialog header { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px; border-bottom:1px solid var(--line); }
+.diffDialog select { flex:1; min-width:0; background:var(--control-surface); color:var(--control-foreground); }
+.diffDialog pre { min-height:0; margin:0; padding:12px; overflow:auto; white-space:pre; text-align:left; font:13px/1.5 ui-monospace,monospace; }
