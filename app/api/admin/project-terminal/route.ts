@@ -11,10 +11,11 @@ export async function POST(request: Request) {
   if (!originIsSameSite(request)) return reply({ error: "Запрос с другого сайта запрещён." }, 403);
   let payload: string;
   try {
-    const { projectId, action, command } = JSON.parse(await readChatBody(request.body, 65536));
+    const { projectId, action, command, size } = JSON.parse(await readChatBody(request.body, 65536));
     if (typeof projectId !== "string" || !/^[a-f0-9-]{36}$/.test(projectId) || !["open", "read", "command", "interrupt"].includes(action)) throw new Error();
     if (action === "command" && (typeof command !== "string" || command.length > 8192 || !command.trim())) throw new Error();
-    payload = JSON.stringify({ projectId, action, command }) + "\n";
+    if (size !== undefined && (!size || !Number.isInteger(size.columns) || size.columns < 1 || size.columns > 2000 || !Number.isInteger(size.rows) || size.rows < 1 || size.rows > 1000)) throw new Error();
+    payload = JSON.stringify({ projectId, action, command, size }) + "\n";
   } catch { return reply({ error: "Некорректный запрос." }, 400); }
   try {
     const result = await new Promise<{ screen?: string; error?: string }>((resolve, reject) => {

@@ -1,6 +1,5 @@
 """Private Unix socket endpoint for the vcobs host terminal."""
 import json
-import os
 from pathlib import Path
 import re
 import socket
@@ -11,7 +10,7 @@ ROOT = Path("/srv/vcobs-projects")
 
 
 def tmux(*args, check=True):
-    return subprocess.run(["tmux", "-L", "vcobs", *args], capture_output=True,
+    return subprocess.run(["tmux", "-S", "/var/lib/vcobs-terminal/tmux.sock", *args], capture_output=True,
                           timeout=5, check=check, text=True, errors="replace")
 
 
@@ -24,9 +23,16 @@ def handle(data):
         raise ValueError("Каталог проекта недоступен.")
     target = "p-" + project
     action = data["action"]
+    dimensions = []
+    size = data.get("size")
+    if size is not None:
+        cols, rows = size["columns"], size["rows"]
+        if type(cols) is not int or type(rows) is not int or not (1 <= cols <= 2000 and 1 <= rows <= 1000):
+            raise ValueError("Некорректный размер терминала.")
+        dimensions = ["-x", str(cols), "-y", str(rows)]
     if action == "open":
         if tmux("has-session", "-t", "=" + target, check=False).returncode:
-            tmux("new-session", "-d", "-s", target, "-x", "110", "-y", "28",
+            tmux("new-session", "-d", "-s", target, *dimensions,
                  "-c", str(directory), "/bin/bash", "--noprofile", "--norc", "-i")
     elif action == "command":
         line = data["command"]
@@ -40,6 +46,8 @@ def handle(data):
         return {"ok": True}
     elif action != "read":
         raise ValueError("Неизвестное действие.")
+    if dimensions:
+        tmux("resize-window", "-t", target, *dimensions)
     screen = tmux("capture-pane", "-p", "-t", target, "-S", "-180")
     return {"screen": screen.stdout.rstrip()}
 
